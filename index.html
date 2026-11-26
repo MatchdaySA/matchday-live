@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Matchday Live</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--tx:#14202b;--mu:#5d6b78;--pr:#0d47a1;--ac:#c8102e;--bd:#dde3e8;--wa:#fff4d6;--wt:#7a5600;--ok:#e3f4ea;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root{--bg:#0f161c;--card:#18222b;--tx:#e8eef3;--mu:#94a3b0;--pr:#6aa6ff;--bd:#2b3945;--wa:#3a2f10;--wt:#f0c96a;--ok:#12301f}}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{background:#011432;border-bottom:3px solid #f7931e;color:#fff;padding:8px 14px;display:flex;gap:12px;align-items:center}
+header img{height:42px}header b{font-size:17px}header small{display:block;opacity:.85;font-size:12px}
+header button{margin-left:auto;background:none;border:1px solid #fff6;color:#fff;border-radius:8px;padding:6px 10px}
+main{padding:12px;max-width:640px;margin:auto}
+.c{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px;margin-bottom:10px}
+h2{font-size:17px;margin:4px 0 10px}h3{font-size:14px;margin:0 0 8px;color:var(--pr)}
+.w{background:var(--wa);color:var(--wt);border-radius:8px;padding:8px 10px;font-size:13px;margin:6px 0}
+button.b{background:var(--pr);color:#fff;border:0;border-radius:8px;padding:10px 12px;font-size:14px;margin:3px 0}
+button.g{background:none;border:1px solid var(--bd);color:var(--tx);border-radius:8px;padding:9px 10px;margin:3px 0}
+button.w100{width:100%}
+input,select{width:100%;padding:9px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit;margin:3px 0}
+label{font-size:13px;color:var(--mu)}
+.r{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.tag{font-size:11px;padding:2px 8px;border-radius:10px;background:var(--bd);color:var(--mu)}
+.live{background:var(--ac);color:#fff}
+.tl{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.tl button{background:var(--card);border:1px solid var(--bd);color:var(--tx);border-radius:14px;padding:16px 8px;font-size:14px}
+.tl span{display:block;font-size:28px}
+.sb{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;text-align:center;margin:10px 0}
+.sb b{display:block;font-size:40px;line-height:1.1}.sb small{font-size:13px;color:var(--mu)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}.cols button{width:100%}
+.ev{padding:7px 0;border-bottom:1px solid var(--bd)}
+.cd{padding:8px 0;border-bottom:1px solid var(--bd)}
+</style></head><body>
+<header><img src="MatchDay_SA.png" alt="" onerror="this.style.display='none'"><div><b>Matchday Live</b><small>Live scoring for school sport</small></div><button id="lo" hidden onclick="sb.auth.signOut()">Log out</button></header>
+<main id="m"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+const SB_URL='https://iowlvsfebccnnitkfrfx.supabase.co',SB_KEY='sb_publishable_YNED-uMNoa0Y5KCFtThuKA_-KDtguc9';
+const sb=window.supabase?supabase.createClient(SB_URL,SB_KEY):null;
+const SP={rugby:{n:'Rugby',ic:'🏉',b:[['Try',5],['Conversion',2],['Penalty',3],['Drop goal',3]]},
+hockey:{n:'Hockey',ic:'🏑',b:[['Goal',1]]},netball:{n:'Netball',ic:'🏐',b:[['Goal',1]]},
+soccer:{n:'Soccer',ic:'⚽',b:[['Goal',1]]},cricket:{n:'Cricket',ic:'🏏',b:[['Runs',1],['Runs',2],['Runs',4],['Runs',6]]}};
+let S={scr:'auth',mode:'login',user:null,demo:false,spec:false,msg:'',f:{},m:null,ev:[],leagues:[],matches:[],clk:{st:'idle',el:0,t0:0}};
+const $=i=>document.getElementById(i);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const v=(id,d)=>esc(S.f[id]!=null?S.f[id]:(d==null?'':d));
+const opts=(o,sel)=>Object.entries(o).map(([k,t])=>`<option value="${k}"${k==sel?' selected':''}>${t}</option>`).join('');
+const sportOpts=sel=>opts(Object.fromEntries(Object.keys(SP).map(k=>[k,SP[k].ic+' '+SP[k].n])),sel);
+const fmt=ms=>{const t=Math.floor(ms/1000);return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
+const cel=()=>S.clk.el+(S.clk.st=='run'?Date.now()-S.clk.t0:0);
+const minNow=()=>S.clk.st=='idle'?'':String(Math.floor(cel()/6e4)+1);
+const warn=()=>S.msg?`<div class="w">${esc(S.msg)}</div>`:'';
+function keep(){document.querySelectorAll('#m input,#m select').forEach(e=>{if(e.id)S.f[e.id]=e.type=='checkbox'?e.checked:e.value})}
+function msg(t){keep();S.msg=t;R()}
+function go(s){S.scr=s;S.msg='';if(s=='home'){S.f={};loadHome()}R();window.scrollTo(0,0)}
+
+/* ---------- views ---------- */
+function vAuth(){const reg=S.mode=='reg';
+return `<div class="c"><h2>${reg?'Create your account':'Log in'}</h2>
+${reg?`<input id="fn" placeholder="Full name" autocomplete="name" value="${v('fn')}">`:''}
+<input id="em" type="email" placeholder="Email" autocomplete="email" value="${v('em')}">
+<input id="pw" type="password" placeholder="Password (at least 6 characters)" autocomplete="${reg?'new-password':'current-password'}">
+${warn()}<button class="b w100" onclick="doAuth()">${reg?'Register':'Log in'}</button>
+<button class="g w100" onclick="keep();S.mode='${reg?'login':'reg'}';S.msg='';R()">${reg?'I already have an account':'Create an account'}</button></div>
+<div class="c"><h3>Not sure yet?</h3><p style="margin-top:0">See what Matchday can do with sample data. Nothing is saved.</p>
+<button class="g w100" onclick="startDemo()">▶ Try the demo</button></div>`}
+function vHome(){
+const lg=S.leagues.map(l=>`<div class="cd"><b>${SP[l.sport].ic} ${esc(l.name)}</b> <span class="tag">${l.kind}</span><br><small>${esc(l.season||'')} · win ${l.points_win} / draw ${l.points_draw} / loss ${l.points_loss} · join code <b>${esc(l.join_code)}</b></small></div>`).join('');
+const mt=S.matches.map(m=>`<div class="cd r"><span>${SP[m.sport].ic} ${esc(m.home_name)} <b>${m.home_score}</b> – <b>${m.away_score}</b> ${esc(m.away_name)}</span><button class="g" onclick="resume('${m.id}')">${m.status=='finished'?'View':'Continue'}</button></div>`).join('');
+return `${S.demo?'<div class="w">Demo mode – sample data, nothing is saved. <a href="#" onclick="exitDemo();return false">Exit demo</a></div>':''}
+<div class="tl"><button onclick="go('newlg')"><span>🏆</span>Create league or tournament</button><button onclick="go('newm')"><span>⏱️</span>Live scoring<br><small>even a single match</small></button></div>
+<div class="c"><h3>My leagues and tournaments</h3>${lg||'<small>None yet.</small>'}</div>
+<div class="c"><h3>My matches</h3>${mt||'<small>None yet.</small>'}</div>`}
+const vNewLg=()=>`<div class="c"><h2>Create league or tournament</h2>
+<label>Name</label><input id="ln" value="${v('ln')}" placeholder="e.g. Super 8 League 2027">
+<label>Type</label><select id="lk">${opts({league:'League',tournament:'Tournament'},S.f.lk)}</select>
+<label>Sport</label><select id="ls">${sportOpts(S.f.ls)}</select>
+<label>Season</label><input id="lse" value="${v('lse','2027')}">
+<label>Points for a win / draw / loss</label><div class="r"><input id="pwin" type="number" value="${v('pwin',3)}"><input id="pdraw" type="number" value="${v('pdraw',1)}"><input id="ploss" type="number" value="${v('ploss',0)}"></div>
+${warn()}<button class="b w100" onclick="mkLeague()">Create</button><button class="g w100" onclick="go('home')">Cancel</button></div>`;
+const vNewM=()=>`<div class="c"><h2>Live scoring</h2>
+<label>Sport</label><select id="msp">${sportOpts(S.f.msp)}</select>
+<label>Home team</label><input id="mh" value="${v('mh')}" placeholder="e.g. Lucas Meyer U/11A">
+<label>Away team</label><input id="ma" value="${v('ma')}" placeholder="e.g. NRS U/11A">
+<label>Venue (optional)</label><input id="mv" value="${v('mv')}">
+<label style="display:flex;gap:8px;align-items:center"><input id="mp" type="checkbox" style="width:auto" ${S.f.mp===false?'':'checked'}> Parents can follow with a link</label>
+${warn()}<button class="b w100" onclick="mkMatch()">Start</button><button class="g w100" onclick="go('home')">Cancel</button></div>`;
+function board(m){const cr=m.sport=='cricket',wk=(m.state&&m.state.wk)||{home:0,away:0},sc=s=>cr?m[s+'_score']+'/'+wk[s]:m[s+'_score'];
+const st=m.status=='live'?'<span class="tag live">● LIVE</span>':m.status=='finished'?'<span class="tag">FULL TIME</span>':'<span class="tag">NOT STARTED</span>';
+return `<div class="r"><span class="tag">${SP[m.sport].ic} ${SP[m.sport].n}</span>${st}</div>
+<div class="sb"><div><small>${esc(m.home_name)}</small><b>${sc('home')}</b></div><div style="align-self:center"><span id="clk" style="font-variant-numeric:tabular-nums">${S.spec?'':fmt(cel())}</span></div><div><small>${esc(m.away_name)}</small><b>${sc('away')}</b></div></div>`}
+function feed(m,ev){return `<div class="c"><h3>📣 Commentary</h3>${ev.map(e=>`<div class="ev">${SP[m.sport].ic} <b>${esc(e.event_type)}${e.points?' +'+e.points:''}</b> · ${esc(e.side=='home'?m.home_name:m.away_name)}${e.minute?' · '+esc(e.minute)+"'":''}</div>`).join('')||'<small>No events yet.</small>'}</div>`}
+function vLive(){const m=S.m,sp=SP[m.sport],cr=m.sport=='cricket',fin=m.status=='finished';
+const btns=s=>sp.b.map(([t,p])=>`<button class="b" onclick="score('${s}','${t}',${p},0)">${cr?'Runs':t} +${p}</button>`).join('')+(cr?`<button class="g" onclick="score('${s}','Extra',1,0)">Extra +1</button><button class="g" onclick="score('${s}','Wicket',0,1)">Wicket</button>`:'');
+const link=!S.demo&&m.is_public?`<div class="c"><h3>Share with parents</h3><button class="g w100" onclick="cp()">Copy follow link</button></div>`:'';
+return `<div class="c">${board(m)}
+${fin?'<div class="w">Match finished.</div>':`<div class="r"><button class="g" onclick="clkT()">${S.clk.st=='run'?'⏸ Pause':'▶ '+(S.clk.st=='idle'?'Start':'Resume')}</button></div>
+<div class="cols"><div><h3>${esc(m.home_name)}</h3>${btns('home')}</div><div><h3>${esc(m.away_name)}</h3>${btns('away')}</div></div>
+<div class="cols"><button class="g" onclick="undo()">↩ Undo last</button><button class="g" onclick="finish()">🏁 Finish match</button></div>`}
+${warn()}<button class="g w100" onclick="go('home')">← Back to home</button></div>${link}${feed(m,S.ev)}`}
+const vSpec=()=>S.m?`<div class="c">${board(S.m)}<small>Updates automatically.</small></div>${feed(S.m,S.ev)}`:'<div class="c"><h2>Match not found</h2><p>This match is private or the link is wrong.</p></div>';
+function R(){const f={auth:vAuth,home:vHome,newlg:vNewLg,newm:vNewM,live:vLive,spec:vSpec}[S.scr];$('m').innerHTML=f();$('lo').hidden=!(S.user&&!S.demo)}
+
+/* ---------- accounts ---------- */
+async function doAuth(){keep();if(!sb)return msg('Cannot reach the server. Check your internet connection.');
+const em=(S.f.em||'').trim(),pw=$('pw').value,reg=S.mode=='reg';
+if(!em||pw.length<6)return msg('Enter your email and a password of at least 6 characters.');
+const r=reg?await sb.auth.signUp({email:em,password:pw,options:{data:{full_name:(S.f.fn||'').trim()}}}):await sb.auth.signInWithPassword({email:em,password:pw});
+if(r.error)return msg(r.error.message);
+if(reg&&!r.data.session){S.mode='login';return msg('Account created. Check your email to confirm it, then log in.')}}
+if(sb)sb.auth.onAuthStateChange((_e,s)=>{if(S.demo||S.spec)return;S.user=s?s.user:null;if(!s)S.scr='auth';else if(S.scr=='auth')S.scr='home';R();if(s)setTimeout(loadHome,0)});
+async function loadHome(){if(S.demo||!S.user)return;
+const [a,b]=await Promise.all([sb.from('leagues').select('*').eq('owner_id',S.user.id).order('created_at',{ascending:false}),
+sb.from('matches').select('*').eq('owner_id',S.user.id).order('created_at',{ascending:false}).limit(10)]);
+S.leagues=a.data||[];S.matches=b.data||[];if(S.scr=='home')R()}
+function startDemo(){S.demo=true;S.user={id:'demo'};S.leagues=[{id:'d1',name:'Demo Super 8 League',kind:'league',sport:'rugby',season:'2027',points_win:4,points_draw:2,points_loss:0,join_code:'DEMO01'}];
+S.matches=[{id:'d0',sport:'soccer',home_name:'Lucas Meyer',away_name:'NRS',home_score:2,away_score:1,status:'finished',state:{},is_public:false}];go('home')}
+function exitDemo(){S.demo=false;S.user=null;S.leagues=[];S.matches=[];go('auth')}
+
+/* ---------- leagues and matches ---------- */
+async function mkLeague(){const n=$('ln').value.trim();if(n.length<2)return msg('Give it a name.');
+const r={name:n,kind:$('lk').value,sport:$('ls').value,season:$('lse').value.trim()||null,points_win:+$('pwin').value,points_draw:+$('pdraw').value,points_loss:+$('ploss').value};
+if(S.demo){r.id='d'+Date.now();r.join_code='DEMO'+(S.leagues.length+1);S.leagues.unshift(r)}
+else{const {data,error}=await sb.from('leagues').insert(r).select().single();if(error)return msg(error.message);S.leagues.unshift(data)}
+go('home')}
+async function mkMatch(){const h=$('mh').value.trim(),a=$('ma').value.trim();if(!h||!a)return msg('Enter both team names.');
+const r={sport:$('msp').value,home_name:h,away_name:a,venue:$('mv').value.trim()||null,is_public:$('mp').checked};let m;
+if(S.demo){m={...r,id:'d'+Date.now(),status:'scheduled',home_score:0,away_score:0,state:{}};S.matches.unshift(m)}
+else{const {data,error}=await sb.from('matches').insert(r).select().single();if(error)return msg(error.message);m=data}
+openM(m,[])}
+function openM(m,ev){S.m=m;m.state=m.state||{};S.ev=ev;S.clk={st:'idle',el:0,t0:0};S.f={};go('live')}
+async function resume(id){const m=S.matches.find(x=>x.id==id);let ev=[];
+if(!S.demo){const r=await sb.from('match_events').select('*').eq('match_id',id).order('created_at',{ascending:false});ev=r.data||[]}openM(m,ev)}
+async function saveM(){const m=S.m;if(S.demo)return;
+const {error}=await sb.from('matches').update({home_score:m.home_score,away_score:m.away_score,status:m.status,state:m.state}).eq('id',m.id);if(error)S.msg=error.message}
+function clkT(){const c=S.clk;if(c.st=='run'){c.el+=Date.now()-c.t0;c.st='pause'}else{c.t0=Date.now();c.st='run';if(S.m.status=='scheduled'){S.m.status='live';saveM()}}R()}
+async function score(side,type,pts,wk){const m=S.m;if(S.clk.st=='idle')clkT();
+m[side+'_score']+=pts;if(wk){m.state.wk=m.state.wk||{home:0,away:0};m.state.wk[side]++}
+const e={side,event_type:type,points:pts,minute:minNow()};
+if(S.demo)e.id=Date.now();else{const {data,error}=await sb.from('match_events').insert({match_id:m.id,...e}).select().single();if(error){m[side+'_score']-=pts;if(wk)m.state.wk[side]--;return msg(error.message)}e.id=data.id}
+S.ev.unshift(e);S.msg='';await saveM();R()}
+async function undo(){const e=S.ev.shift(),m=S.m;if(!e)return;m[e.side+'_score']-=e.points;if(e.event_type=='Wicket')m.state.wk[e.side]--;
+if(!S.demo)await sb.from('match_events').delete().eq('id',e.id);await saveM();R()}
+async function finish(){if(!confirm('Finish this match?'))return;const c=S.clk;if(c.st=='run')c.el+=Date.now()-c.t0;c.st='pause';S.m.status='finished';await saveM();R()}
+function cp(){const u=location.origin+location.pathname+'#m-'+S.m.id;(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>msg('Link copied. Send it to parents.'),()=>prompt('Copy this link:',u))}
+
+/* ---------- spectators (no login) ---------- */
+async function loadSpec(){if(!sb)return R();const id=location.hash.slice(3);
+const {data:m}=await sb.from('matches').select('*').eq('id',id).maybeSingle();S.m=m;
+if(m){const r=await sb.from('match_events').select('*').eq('match_id',id).order('created_at',{ascending:false});S.ev=r.data||[]}R()}
+setInterval(()=>{const e=$('clk');if(e&&!S.spec)e.textContent=fmt(cel())},1000);
+if(location.hash.startsWith('#m-')){S.spec=true;S.scr='spec';R();loadSpec();setInterval(loadSpec,5000)}else R();
+</script></body></html>
